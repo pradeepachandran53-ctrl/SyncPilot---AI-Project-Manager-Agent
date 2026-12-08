@@ -8,7 +8,6 @@ from utils.github_client import get_github_activity
 
 load_dotenv()
 
-# New SDK - from google import genai
 try:
     from google import genai
 except Exception:
@@ -19,7 +18,6 @@ st.set_page_config(page_title="SyncPilot - AI Project Manager Agent", layout="wi
 # Upload button perusa aakanum - CSS
 st.markdown("""
 <style>
-/* Upload box perusa */
 [data-testid="stFileUploader"] {
     width: 100% !important;
     max-width: 600px !important;
@@ -30,7 +28,6 @@ st.markdown("""
     border-radius: 15px !important;
     border: 2px dashed #4A90D9 !important;
 }
-/* Upload button perusa */
 [data-testid="stFileUploader"] button {
     font-size: 20px !important;
     padding: 12px 30px !important;
@@ -43,7 +40,6 @@ st.markdown("""
 [data-testid="stFileUploader"] small {
     font-size: 16px !important;
 }
-/* Sidebar upload-um perusa */
 section[data-testid="stSidebar"] [data-testid="stFileUploader"] section {
     padding: 25px 15px !important;
     min-height: 130px !important;
@@ -59,10 +55,14 @@ section[data-testid="stSidebar"] [data-testid="stFileUploader"] button {
 st.title("🤖 SyncPilot - AI Project Manager Agent")
 st.caption("Meeting → AI Drafts → PM Approval → Jira Sync | Banking Domain")
 
+# --- Session State ---
 if "drafts" not in st.session_state: st.session_state.drafts = None
 if "approved" not in st.session_state: st.session_state.approved = []
 if "transcript_text" not in st.session_state: st.session_state.transcript_text = ""
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
+if "change_history" not in st.session_state: st.session_state.change_history = []
+if "is_private" not in st.session_state: st.session_state.is_private = False
+if "view_role" not in st.session_state: st.session_state.view_role = "PM View"
 
 def get_api_key():
     try:
@@ -72,8 +72,30 @@ def get_api_key():
         pass
     return os.getenv("GEMINI_API_KEY")
 
+def add_history(action, item):
+    from datetime import datetime
+    st.session_state.change_history.append({
+        "time": datetime.now().strftime("%b %d, %I:%M %p"),
+        "user": "Pradeepa (PM)",
+        "action": action,
+        "item": item
+    })
+
 # ================= SIDEBAR =================
 st.sidebar.header("1. Meeting Source")
+
+# Feature 9: View for each user
+st.session_state.view_role = st.sidebar.selectbox("👤 View As", ["PM View", "Team View", "Sponsor View"], index=0)
+
+# Feature 12: Private Meeting
+st.session_state.is_private = st.sidebar.checkbox(
+    "🔒 Mark this meeting as Private - AI will not read / Jira-ku pogadhu",
+    value=False,
+    help="Private meetings are never transcribed, never sent to Jira, and never shown to Sponsor."
+)
+if st.session_state.is_private:
+    st.sidebar.warning("🔒 Private Meeting locked. AI + Jira disabled.")
+
 source = st.sidebar.selectbox("Choose", ["Sample Meeting 1 - Banking", "Sample Meeting 2 - Banking", "Upload Transcript", "Paste Transcript"])
 
 transcript = ""
@@ -103,11 +125,9 @@ else:
 
     if uploaded_file is not None:
         file_name = uploaded_file.name.lower()
-
         if file_name in ["requirements.txt", "requirements", ".env", "app.py", "app.py.txt"]:
             st.sidebar.error("❌ Thappu file! Meeting transcript mattum upload pannu.")
             st.stop()
-
         if uploaded_file.name.endswith(".txt"):
             transcript = uploaded_file.read().decode("utf-8")
             st.sidebar.success(f"TXT uploaded: {uploaded_file.name}")
@@ -117,32 +137,35 @@ else:
                 st.sidebar.error("❌ Idhu requirements.txt maari iruku! Meeting transcript upload pannu.")
                 st.stop()
         else:
-            st.sidebar.info("Zoom Video / Audio detect aayiduchu... Transcribing... konjam wait pannu")
-            with tempfile.NamedTemporaryFile(delete=False, suffix="." + uploaded_file.name.split(".")[-1]) as tmp:
-                tmp.write(uploaded_file.read())
-                tmp_path = tmp.name
-            try:
-                api_key = get_api_key()
-                if genai is None or not api_key:
-                    st.sidebar.error("Gemini not configured. Secrets-la GEMINI_API_KEY check pannu")
-                else:
-                    client = genai.Client(api_key=api_key)
-                    myfile = client.files.upload(file=tmp_path)
-                    result = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[myfile, "Transcribe this full meeting conversation word by word. Identify speakers as Priya, Rahul, etc if possible. Return only the transcript in English."]
-                    )
-                    transcript = result.text
-                    st.session_state.transcript_text = transcript
-                    st.sidebar.success("Transcription Done!")
-                    st.sidebar.text_area("Transcribed Transcript", transcript, height=200)
-            except Exception as e:
-                st.sidebar.error(f"Transcription failed: {e}")
-            finally:
+            if st.session_state.is_private:
+                st.sidebar.error("🔒 Private meeting - Transcription blocked.")
+            else:
+                st.sidebar.info("Zoom Video / Audio detect aayiduchu... Transcribing... konjam wait pannu")
+                with tempfile.NamedTemporaryFile(delete=False, suffix="." + uploaded_file.name.split(".")[-1]) as tmp:
+                    tmp.write(uploaded_file.read())
+                    tmp_path = tmp.name
                 try:
-                    os.unlink(tmp_path)
-                except Exception:
-                    pass
+                    api_key = get_api_key()
+                    if genai is None or not api_key:
+                        st.sidebar.error("Gemini not configured. Secrets-la GEMINI_API_KEY check pannu")
+                    else:
+                        client = genai.Client(api_key=api_key)
+                        myfile = client.files.upload(file=tmp_path)
+                        result = client.models.generate_content(
+                            model="gemini-3.5-flash-lite",
+                            contents=[myfile, "Transcribe this full meeting conversation word by word. Identify speakers as Priya, Rahul, etc if possible. Return only the transcript in English."]
+                        )
+                        transcript = result.text
+                        st.session_state.transcript_text = transcript
+                        st.sidebar.success("Transcription Done!")
+                        st.sidebar.text_area("Transcribed Transcript", transcript, height=200)
+                except Exception as e:
+                    st.sidebar.error(f"Transcription failed: {e}")
+                finally:
+                    try:
+                        os.unlink(tmp_path)
+                    except Exception:
+                        pass
 
     if st.sidebar.button("🗑️ Clear Upload & Start New"):
         st.session_state.uploader_key += 1
@@ -163,7 +186,9 @@ if transcript:
 
 # ================= GENERATE =================
 if st.button("✨ Generate Drafts with AI", type="primary"):
-    if not transcript:
+    if st.session_state.is_private:
+        st.error("🔒 Private Meeting - AI reading blocked. Untick Private to continue.")
+    elif not transcript:
         st.error("Transcript illaye! Sample select pannu / Upload pannu")
     elif not get_api_key():
         st.error("GEMINI_API_KEY Secrets-la illaye! Streamlit -> Manage app -> Settings -> Secrets-la add pannu")
@@ -171,6 +196,7 @@ if st.button("✨ Generate Drafts with AI", type="primary"):
         try:
             with st.spinner("AI reading meeting..."):
                 st.session_state.drafts = analyze_meeting(transcript, get_api_key())
+                add_history("Generated Drafts", source)
                 st.success("Drafts Ready!")
         except Exception as e:
             st.error(f"AI Error: {e}")
@@ -181,6 +207,34 @@ if st.session_state.drafts:
     st.header("📋 Review Queue - PM Approval Required")
     st.warning("⚠️ Nothing goes to Jira without your approval!")
 
+    # Sponsor View - Only summary, no Jira / Private details
+    if st.session_state.view_role == "Sponsor View":
+        st.info("👀 Sponsor View - Summary only. No private details, no Jira controls.")
+        st.subheader("Minutes")
+        st.write(d.get("minutes", ""))
+        st.subheader("Decisions")
+        for dec in d.get("decisions", []):
+            st.write(f"• {dec}")
+        st.stop()
+
+    # --- Feature 10: Deadline Alerts ---
+    st.subheader("⏰ Deadline Alerts")
+    from datetime import date
+    today = date.today()
+    overdue_found = False
+    for item in d.get("action_items", []):
+        due = item.get("due_date", "")
+        status = item.get("status", "Open")
+        # Due date format YYYY-MM-DD-a irundha mattum compare pannu
+        try:
+            if due and len(due) >= 10 and due[:10] < str(today) and status != "Done":
+                st.error(f"⚠️ OVERDUE: {item.get('task','')} - Due {due}, Owner: {item.get('owner') or 'Missing'}")
+                overdue_found = True
+        except Exception:
+            pass
+    if not overdue_found:
+        st.success("✅ No overdue items. All deadlines on track.")
+
     st.subheader("Minutes")
     st.text_area("Edit Minutes", d.get("minutes", ""), height=80)
 
@@ -189,27 +243,45 @@ if st.session_state.drafts:
 
     for i, item in enumerate(d.get("action_items", [])):
         task_name = item.get('task', '')
-        c1, c2, c3 = st.columns([3, 1, 1])
-        c1.write(f"**{task_name}** - {item.get('owner', '')} - Due {item.get('due_date', '')}")
-        c2.write(item.get('priority', ''))
+        # Feature 3: Missing - Never guess
+        owner = item.get('owner') or "Missing - Needs PM to assign"
+        due = item.get('due_date') or "Missing - Needs PM to set date"
+        evidence = item.get('evidence') or item.get('source') or "Transcript line not found"
+
+        st.markdown(f"**{task_name}**")
+        st.write(f"**Owner:** {owner} | **Due:** {due} | **Priority:** {item.get('priority','')}")
+        st.caption(f"📄 Evidence: \"{evidence}\"")
+        c1, c2 = st.columns([1, 1])
         if task_name in approved_tasks:
-            c3.success("✅ Approved")
-        elif c3.button("✅ Approve", key=f"a{i}"):
-            try:
-                result = create_jira_issue(task_name)
-                if isinstance(result, dict) and result.get("duplicate"):
-                    st.warning(f"Duplicate blocked! Already in Jira as {result.get('key')}: {task_name}")
+            c1.success("✅ Approved")
+        elif c1.button("✅ Approve", key=f"a{i}"):
+            if st.session_state.is_private:
+                st.error("🔒 Private - Cannot sync to Jira")
+            else:
+                try:
+                    result = create_jira_issue(task_name)
+                    if isinstance(result, dict) and result.get("duplicate"):
+                        st.warning(f"Duplicate blocked! Already in Jira as {result.get('key')}: {task_name}")
+                        add_history("Duplicate Blocked", task_name)
+                    else:
+                        st.success(f"Synced to Jira: {task_name}")
+                        add_history("Approved & Synced to Jira", task_name)
                     st.session_state.approved.append(item)
                     st.rerun()
-                else:
+                except Exception as e:
+                    st.error(f"Jira Sync failed: {e}")
+                    st.info("Demo mode: Approved locally")
+                    add_history("Approved Locally (Jira failed)", task_name)
                     st.session_state.approved.append(item)
-                    st.success(f"Synced to Jira: {task_name}")
                     st.rerun()
-            except Exception as e:
-                st.error(f"Jira Sync failed: {e}")
-                st.info("Demo mode: Approved locally")
-                st.session_state.approved.append(item)
-                st.rerun()
+
+        # Feature 9: Team One-Tap Update
+        if c2.button(f"✅ Mark Done", key=f"done_{i}"):
+            item["status"] = "Done"
+            add_history("Marked Done by Team", task_name)
+            st.success(f"Status updated: {task_name} -> Done")
+            st.rerun()
+        st.divider()
 
     st.subheader("Risks / Issues")
     for r in d.get("risks", []):
@@ -255,3 +327,10 @@ if st.session_state.drafts:
         st.header("✅ Approved & Synced")
         for a in st.session_state.approved:
             st.write(f"✔️ {a.get('task', '')} -> Jira")
+
+# --- Feature 11: Change History - Always visible ---
+with st.expander("📜 Change History - Who changed what, when", expanded=False):
+    if not st.session_state.change_history:
+        st.info("No changes yet. Approve / Generate pannuna inga history varum.")
+    for h in reversed(st.session_state.change_history):
+        st.write(f"**{h['time']}** - {h['user']} - {h['action']}: {h['item']}")
