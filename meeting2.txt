@@ -1,0 +1,8 @@
+Project Sync - Banking Project - Point One Zero - Dec 9
+Attendees: Pradeepa (PM), Priya (Dev), Rahul (QA), Suresh (Ops)Priya: The Razorpay webhook fix is 90% done. The payment success case is working, but the refund webhook is still failing.
+Rahul: The payment module has been tested. The UPI flow was tested, and 2 test cases failed for the timeout scenario.
+Suresh: The Ops team reported 5 transactions yesterday where the customer was debited but the merchant was not credited. This is a reconciliation mismatch.
+Pradeepa: This is high priority. We need to check the Razorpay dashboard versus the bank ledger for those 5 transactions.
+Risk: If the refund webhook is not fixed, customer complaints will increase and the audit will flag it.
+Action: Priya to fix the refund webhook by Dec 10 evening. Rahul to retest the timeout cases by Dec 11 morning. Suresh to share the reconciliation report for the 5 failed transactions by today evening.
+Decision: Daily sync at 11 AM until the webhook issue is fully closed. No new feature development until this is stable.
