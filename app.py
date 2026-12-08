@@ -110,7 +110,7 @@ else:
         st.session_state.transcript_text = ""
         st.rerun()
 
-github_repo = st.sidebar.text_input("GitHub Repo", "pradeep/point-one-zero")
+github_repo = st.sidebar.text_input("GitHub Repo", "pradeepa/point-one-zero")
 st.sidebar.info("Jira Project: SCRUM | Jira URL: pradeepachandran53.atlassian.net")
 
 if st.session_state.transcript_text and source == "Upload Transcript":
