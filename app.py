@@ -193,7 +193,7 @@ if st.button("✨ Generate Drafts with AI", type="primary"):
 if st.session_state.drafts:
     d = st.session_state.drafts
 
-    # --- TEAM VIEW: My Tasks Only - No Approve, No Jira ---
+    # --- TEAM VIEW: Mark Done Only ---
     if st.session_state.view_role == "Team View":
         st.header("👥 Team View - My Tasks")
         st.info("Team View - You can Mark Done in one tap. You cannot Approve to Jira. Only Project Manager can approve.")
@@ -212,7 +212,7 @@ if st.session_state.drafts:
                     st.success(f"Done! {task_name}")
                     st.rerun()
             else:
-                st.success("✅ Done")
+                st.success("✅ Done - Synced from Jira / Team")
             st.divider()
         st.subheader("Decisions")
         for dec in d.get("decisions", []):
@@ -230,7 +230,7 @@ if st.session_state.drafts:
             st.write(f"• {dec}")
         st.stop()
 
-    # --- PROJECT MANAGER VIEW: Full Control ---
+    # --- PROJECT MANAGER VIEW: Approve Only ---
     st.header("📋 Review Queue - Project Manager Approval Required")
     st.warning("⚠️ Nothing goes to Jira without your approval!")
 
@@ -261,37 +261,35 @@ if st.session_state.drafts:
         owner = item.get('owner') or "Missing - Needs Project Manager to assign"
         due = item.get('due_date') or "Missing - Needs Project Manager to set date"
         evidence = item.get('evidence') or item.get('source') or "Transcript line not found"
+        status = item.get('status', 'Open')
         st.markdown(f"**{task_name}**")
-        st.write(f"**Owner:** {owner} | **Due:** {due} | **Priority:** {item.get('priority','')}")
+        st.write(f"**Owner:** {owner} | **Due:** {due} | **Priority:** {item.get('priority','')} | **Status:** {status}")
         st.caption(f"📄 Evidence: \"{evidence}\"")
-        c1, c2 = st.columns([1, 1])
-        if task_name in approved_tasks:
-            c1.success("✅ Approved")
-        elif c1.button("✅ Approve", key=f"a{i}"):
-            if st.session_state.is_private:
-                st.error("🔒 Private - Cannot sync to Jira")
-            else:
-                try:
-                    result = create_jira_issue(task_name)
-                    if isinstance(result, dict) and result.get("duplicate"):
-                        st.warning(f"Duplicate blocked! Already in Jira as {result.get('key')}: {task_name}")
-                        add_history("Duplicate Blocked", task_name)
-                    else:
-                        st.success(f"Synced to Jira: {task_name}")
-                        add_history("Approved & Synced to Jira", task_name)
-                    st.session_state.approved.append(item)
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Jira Sync failed: {e}")
-                    st.info("Demo mode: Approved locally")
-                    add_history("Approved Locally (Jira failed)", task_name)
-                    st.session_state.approved.append(item)
-                    st.rerun()
-        if c2.button(f"✅ Mark Done", key=f"done_{i}"):
-            item["status"] = "Done"
-            add_history("Marked Done by Team", task_name)
-            st.success(f"Status updated: {task_name} -> Done")
-            st.rerun()
+        if status == "Done":
+            st.success("✅ Done - Synced from Jira / Team")
+        elif task_name in approved_tasks:
+            st.success("✅ Approved")
+        else:
+            if st.button("✅ Approve", key=f"a{i}"):
+                if st.session_state.is_private:
+                    st.error("🔒 Private - Cannot sync to Jira")
+                else:
+                    try:
+                        result = create_jira_issue(task_name)
+                        if isinstance(result, dict) and result.get("duplicate"):
+                            st.warning(f"Duplicate blocked! Already in Jira as {result.get('key')}: {task_name}")
+                            add_history("Duplicate Blocked", task_name)
+                        else:
+                            st.success(f"Synced to Jira: {task_name}")
+                            add_history("Approved & Synced to Jira", task_name)
+                        st.session_state.approved.append(item)
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Jira Sync failed: {e}")
+                        st.info("Demo mode: Approved locally")
+                        add_history("Approved Locally (Jira failed)", task_name)
+                        st.session_state.approved.append(item)
+                        st.rerun()
         st.divider()
 
     st.subheader("Risks / Issues")
@@ -306,7 +304,9 @@ if st.session_state.drafts:
     for dec in d.get("decisions", []):
         st.write(f"• {dec}")
 
-    st.subheader("Live Jira Issues - SCRUM Project")
+    # --- Jira Status Sync: Jira-la Done aana, App-la-yum Done ---
+    st.subheader("🔄 Live Jira Issues - Two-Way Sync")
+    st.caption("Jira-la ticket Done / Closed aana, inga automatic-a Done nu maaridum. Team thirumba Mark Done panna vendam.")
     try:
         issues = get_jira_issues()
         if issues:
@@ -318,8 +318,18 @@ if st.session_state.drafts:
                 status = fields.get('status', {})
                 status_name = status.get('name', '') if isinstance(status, dict) else ''
                 if key != 'No-Key':
-                    st.write(f"• {key}: {summary} - {status_name}")
                     found = True
+                    # Sync logic
+                    if status_name.lower() in ["done", "closed", "resolved", "complete"]:
+                        for item in d.get("action_items", []):
+                            task = item.get('task', '')
+                            if task and (task.lower() in summary.lower() or summary.lower() in task.lower()):
+                                if item.get('status') != "Done":
+                                    item["status"] = "Done"
+                                    add_history(f"Auto-Synced from Jira ({key} -> Done)", task)
+                        st.success(f"✅ {key}: {summary} - {status_name} → App-la Done aayiduchu!")
+                    else:
+                        st.write(f"• {key}: {summary} - {status_name}")
             if not found:
                 st.write("Jira not connected yet / No issues - Demo mode")
         else:
