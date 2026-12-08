@@ -15,7 +15,6 @@ except Exception:
 
 st.set_page_config(page_title="SyncPilot - AI Project Manager Agent", layout="wide")
 
-# Upload button perusa aakanum - CSS
 st.markdown("""
 <style>
 [data-testid="stFileUploader"] {
@@ -53,16 +52,15 @@ section[data-testid="stSidebar"] [data-testid="stFileUploader"] button {
 """, unsafe_allow_html=True)
 
 st.title("🤖 SyncPilot - AI Project Manager Agent")
-st.caption("Meeting → AI Drafts → PM Approval → Jira Sync | Banking Domain")
+st.caption("Meeting → AI Drafts → Project Manager Approval → Jira Sync | Banking Domain")
 
-# --- Session State ---
 if "drafts" not in st.session_state: st.session_state.drafts = None
 if "approved" not in st.session_state: st.session_state.approved = []
 if "transcript_text" not in st.session_state: st.session_state.transcript_text = ""
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 if "change_history" not in st.session_state: st.session_state.change_history = []
 if "is_private" not in st.session_state: st.session_state.is_private = False
-if "view_role" not in st.session_state: st.session_state.view_role = "PM View"
+if "view_role" not in st.session_state: st.session_state.view_role = "Project Manager View"
 
 def get_api_key():
     try:
@@ -76,18 +74,15 @@ def add_history(action, item):
     from datetime import datetime
     st.session_state.change_history.append({
         "time": datetime.now().strftime("%b %d, %I:%M %p"),
-        "user": "Pradeepa (PM)",
+        "user": "Pradeepa (Project Manager)",
         "action": action,
         "item": item
     })
 
 # ================= SIDEBAR =================
 st.sidebar.header("1. Meeting Source")
+st.session_state.view_role = st.sidebar.selectbox("👤 View As", ["Project Manager View", "Team View", "Sponsor View"], index=0)
 
-# Feature 9: View for each user
-st.session_state.view_role = st.sidebar.selectbox("👤 View As", ["PM View", "Team View", "Sponsor View"], index=0)
-
-# Feature 12: Private Meeting
 st.session_state.is_private = st.sidebar.checkbox(
     "🔒 Mark this meeting as Private - AI will not read / Jira-ku pogadhu",
     value=False,
@@ -97,7 +92,6 @@ if st.session_state.is_private:
     st.sidebar.warning("🔒 Private Meeting locked. AI + Jira disabled.")
 
 source = st.sidebar.selectbox("Choose", ["Sample Meeting 1 - Banking", "Sample Meeting 2 - Banking", "Upload Transcript", "Paste Transcript"])
-
 transcript = ""
 
 if source == "Sample Meeting 1 - Banking":
@@ -105,16 +99,13 @@ if source == "Sample Meeting 1 - Banking":
         transcript = open("sample_data/meeting1.txt", encoding="utf-8").read()
     except Exception as e:
         st.error(f"meeting1.txt not found: {e}")
-
 elif source == "Sample Meeting 2 - Banking":
     try:
         transcript = open("sample_data/meeting2.txt", encoding="utf-8").read()
     except Exception as e:
         st.error(f"meeting2.txt not found: {e}")
-
 elif source == "Paste Transcript":
     transcript = st.sidebar.text_area("Paste here", height=200)
-
 else:
     uploaded_file = st.sidebar.file_uploader(
         "Upload Meeting File",
@@ -122,7 +113,6 @@ else:
         key=f"uploader_{st.session_state.uploader_key}",
         help="TXT or Zoom Video / Audio upload pannalam - 5GB per file"
     )
-
     if uploaded_file is not None:
         file_name = uploaded_file.name.lower()
         if file_name in ["requirements.txt", "requirements", ".env", "app.py", "app.py.txt"]:
@@ -166,7 +156,6 @@ else:
                         os.unlink(tmp_path)
                     except Exception:
                         pass
-
     if st.sidebar.button("🗑️ Clear Upload & Start New"):
         st.session_state.uploader_key += 1
         st.session_state.drafts = None
@@ -179,7 +168,6 @@ st.sidebar.info("Jira Project: SCRUM | Jira URL: pradeepachandran53.atlassian.ne
 
 if st.session_state.transcript_text and source == "Upload Transcript":
     transcript = st.session_state.transcript_text
-
 if transcript:
     with st.expander("📄 Transcript Preview - Click to see what AI will read"):
         st.text(transcript[:2000])
@@ -204,10 +192,9 @@ if st.button("✨ Generate Drafts with AI", type="primary"):
 # ================= REVIEW QUEUE =================
 if st.session_state.drafts:
     d = st.session_state.drafts
-    st.header("📋 Review Queue - PM Approval Required")
+    st.header("📋 Review Queue - Project Manager Approval Required")
     st.warning("⚠️ Nothing goes to Jira without your approval!")
 
-    # Sponsor View - Only summary, no Jira / Private details
     if st.session_state.view_role == "Sponsor View":
         st.info("👀 Sponsor View - Summary only. No private details, no Jira controls.")
         st.subheader("Minutes")
@@ -217,7 +204,6 @@ if st.session_state.drafts:
             st.write(f"• {dec}")
         st.stop()
 
-    # --- Feature 10: Deadline Alerts ---
     st.subheader("⏰ Deadline Alerts")
     from datetime import date
     today = date.today()
@@ -225,7 +211,6 @@ if st.session_state.drafts:
     for item in d.get("action_items", []):
         due = item.get("due_date", "")
         status = item.get("status", "Open")
-        # Due date format YYYY-MM-DD-a irundha mattum compare pannu
         try:
             if due and len(due) >= 10 and due[:10] < str(today) and status != "Done":
                 st.error(f"⚠️ OVERDUE: {item.get('task','')} - Due {due}, Owner: {item.get('owner') or 'Missing'}")
@@ -243,11 +228,9 @@ if st.session_state.drafts:
 
     for i, item in enumerate(d.get("action_items", [])):
         task_name = item.get('task', '')
-        # Feature 3: Missing - Never guess
-        owner = item.get('owner') or "Missing - Needs PM to assign"
-        due = item.get('due_date') or "Missing - Needs PM to set date"
+        owner = item.get('owner') or "Missing - Needs Project Manager to assign"
+        due = item.get('due_date') or "Missing - Needs Project Manager to set date"
         evidence = item.get('evidence') or item.get('source') or "Transcript line not found"
-
         st.markdown(f"**{task_name}**")
         st.write(f"**Owner:** {owner} | **Due:** {due} | **Priority:** {item.get('priority','')}")
         st.caption(f"📄 Evidence: \"{evidence}\"")
@@ -274,8 +257,6 @@ if st.session_state.drafts:
                     add_history("Approved Locally (Jira failed)", task_name)
                     st.session_state.approved.append(item)
                     st.rerun()
-
-        # Feature 9: Team One-Tap Update
         if c2.button(f"✅ Mark Done", key=f"done_{i}"):
             item["status"] = "Done"
             add_history("Marked Done by Team", task_name)
@@ -328,7 +309,6 @@ if st.session_state.drafts:
         for a in st.session_state.approved:
             st.write(f"✔️ {a.get('task', '')} -> Jira")
 
-# --- Feature 11: Change History - Always visible ---
 with st.expander("📜 Change History - Who changed what, when", expanded=False):
     if not st.session_state.change_history:
         st.info("No changes yet. Approve / Generate pannuna inga history varum.")
