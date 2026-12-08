@@ -1,0 +1,7 @@
+Project Sync - Banking Project - Point One Zero - Dec 8
+Attendees: Pradeepa (PM), Priya (Dev), Rahul (QA)Priya: Payment module development is 80% done, but the Razorpay webhook fix is still pending in staging.
+Rahul: Testing is blocked. Even though the payment is successful, the bank ledger is not getting updated due to the webhook failure.
+Pradeepa: This is critical for banking, because it will cause a reconciliation mismatch.
+Risk: If the webhook is not fixed by Dec 10, UAT will slip and the release will be delayed.
+Action: Priya to complete the Razorpay webhook fix by Dec 10. Rahul to retest the payment module by Dec 11.
+Decision: No release without a successful reconciliation check.
