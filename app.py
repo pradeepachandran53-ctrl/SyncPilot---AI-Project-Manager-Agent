@@ -98,7 +98,7 @@ else:
         "Upload Meeting File",
         type=["txt", "mp3", "wav", "m4a", "mp4", "mov", "webm"],
         key=f"uploader_{st.session_state.uploader_key}",
-        help="TXT or Zoom Video / Audio upload pannalam - 200MB per file"
+        help="TXT or Zoom Video / Audio upload pannalam - 5GB per file"
     )
 
     if uploaded_file is not None:
