@@ -15,8 +15,8 @@ def analyze_meeting(transcript, api_key):
     }}
     Transcript: {transcript}
     """
-    # Ippo work aagura models mattum - 1.5-flash remove panniten
-    models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]
+    # Dec 2026 pudhu models - Google maathitanga
+    models = ["gemini-3.5-flash-lite", "gemini-3-flash", "gemini-3.5-flash", "gemini-2.5-flash"]
     last_error = None
     for model in models:
         try:
