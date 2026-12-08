@@ -8,14 +8,9 @@ from utils.github_client import get_github_activity
 
 load_dotenv()
 
-# Gemini for Transcription - Video / Audio ku
+# New SDK - from google import genai
 try:
-    import google.generativeai as genai
-    _api_key = os.getenv("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY", "") if hasattr(st, "secrets") else os.getenv("GEMINI_API_KEY")
-    if _api_key:
-        genai.configure(api_key=_api_key)
-    else:
-        genai = None
+    from google import genai
 except Exception:
     genai = None
 
@@ -28,13 +23,20 @@ if "approved" not in st.session_state: st.session_state.approved = []
 if "transcript_text" not in st.session_state: st.session_state.transcript_text = ""
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
+def get_api_key():
+    try:
+        if hasattr(st, "secrets") and "GEMINI_API_KEY" in st.secrets:
+            return st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        pass
+    return os.getenv("GEMINI_API_KEY")
+
 # ================= SIDEBAR =================
 st.sidebar.header("1. Meeting Source")
 source = st.sidebar.selectbox("Choose", ["Sample Meeting 1 - Banking", "Sample Meeting 2 - Banking", "Upload Transcript", "Paste Transcript"])
 
 transcript = ""
 
-# ---- SAMPLE MEETINGS ----
 if source == "Sample Meeting 1 - Banking":
     try:
         transcript = open("sample_data/meeting1.txt", encoding="utf-8").read()
@@ -50,7 +52,6 @@ elif source == "Sample Meeting 2 - Banking":
 elif source == "Paste Transcript":
     transcript = st.sidebar.text_area("Paste here", height=200)
 
-# ---- UPLOAD TRANSCRIPT - TXT / VIDEO / AUDIO ----
 else:
     uploaded_file = st.sidebar.file_uploader(
         "Upload Meeting File",
@@ -62,40 +63,34 @@ else:
     if uploaded_file is not None:
         file_name = uploaded_file.name.lower()
 
-        # WRONG FILE CHECK
         if file_name in ["requirements.txt", "requirements", ".env", "app.py", "app.py.txt"]:
-            st.sidebar.error("❌ Thappu file! requirements.txt / code file upload panna koodadhu. Meeting transcript mattum upload pannu.")
+            st.sidebar.error("❌ Thappu file! Meeting transcript mattum upload pannu.")
             st.stop()
 
-        # TXT FILE
         if uploaded_file.name.endswith(".txt"):
             transcript = uploaded_file.read().decode("utf-8")
             st.sidebar.success(f"TXT uploaded: {uploaded_file.name}")
-
             if len(transcript) < 50:
-                st.sidebar.warning("⚠️ File romba chinna iruku. Correct meeting file-a nu check pannu.")
+                st.sidebar.warning("⚠️ File romba chinna iruku.")
             elif "pypdf" in transcript.lower() and "pytesseract" in transcript.lower():
                 st.sidebar.error("❌ Idhu requirements.txt maari iruku! Meeting transcript upload pannu.")
                 st.stop()
-
-        # VIDEO / AUDIO FILE - ZOOM
         else:
             st.sidebar.info("Zoom Video / Audio detect aayiduchu... Transcribing... konjam wait pannu")
-
             with tempfile.NamedTemporaryFile(delete=False, suffix="." + uploaded_file.name.split(".")[-1]) as tmp:
                 tmp.write(uploaded_file.read())
                 tmp_path = tmp.name
-
             try:
-                if genai is None:
+                api_key = get_api_key()
+                if genai is None or not api_key:
                     st.sidebar.error("Gemini not configured. Secrets-la GEMINI_API_KEY check pannu")
                 else:
-                    myfile = genai.upload_file(tmp_path)
-                    model_transcribe = genai.GenerativeModel("gemini-1.5-flash")
-                    result = model_transcribe.generate_content([
-                        myfile,
-                        "Transcribe this full meeting conversation word by word. Identify speakers as Priya, Rahul, etc if possible. Return only the transcript in English."
-                    ])
+                    client = genai.Client(api_key=api_key)
+                    myfile = client.files.upload(file=tmp_path)
+                    result = client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=[myfile, "Transcribe this full meeting conversation word by word. Identify speakers as Priya, Rahul, etc if possible. Return only the transcript in English."]
+                    )
                     transcript = result.text
                     st.session_state.transcript_text = transcript
                     st.sidebar.success("Transcription Done!")
@@ -126,15 +121,6 @@ if transcript:
         st.text(transcript[:2000])
 
 # ================= GENERATE =================
-def get_api_key():
-    # Streamlit Cloud Secrets first, then .env
-    try:
-        if hasattr(st, "secrets") and "GEMINI_API_KEY" in st.secrets:
-            return st.secrets["GEMINI_API_KEY"]
-    except Exception:
-        pass
-    return os.getenv("GEMINI_API_KEY")
-
 if st.button("✨ Generate Drafts with AI", type="primary"):
     if not transcript:
         st.error("Transcript illaye! Sample select pannu / Upload pannu")
@@ -165,7 +151,6 @@ if st.session_state.drafts:
         c1, c2, c3 = st.columns([3, 1, 1])
         c1.write(f"**{task_name}** - {item.get('owner', '')} - Due {item.get('due_date', '')}")
         c2.write(item.get('priority', ''))
-
         if task_name in approved_tasks:
             c3.success("✅ Approved")
         elif c3.button("✅ Approve", key=f"a{i}"):
