@@ -15,10 +15,8 @@ def analyze_meeting(transcript, api_key):
     }}
     Transcript: {transcript}
     """
-    # Try models one by one - busy-na next model
-    #models = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"]
-
-    models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3-flash", "gemini-3-pro"]
+    # Un API key-ku work aagura models mattum
+    models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
     last_error = None
     for model in models:
         try:
