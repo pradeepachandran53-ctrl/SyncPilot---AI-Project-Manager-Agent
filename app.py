@@ -11,8 +11,11 @@ load_dotenv()
 # Gemini for Transcription - Video / Audio ku
 try:
     import google.generativeai as genai
-    if os.getenv("GEMINI_API_KEY"):
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+    _api_key = os.getenv("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY", "") if hasattr(st, "secrets") else os.getenv("GEMINI_API_KEY")
+    if _api_key:
+        genai.configure(api_key=_api_key)
+    else:
+        genai = None
 except Exception:
     genai = None
 
@@ -59,7 +62,7 @@ else:
     if uploaded_file is not None:
         file_name = uploaded_file.name.lower()
 
-        # WRONG FILE CHECK - requirements.txt / code file block pannu
+        # WRONG FILE CHECK
         if file_name in ["requirements.txt", "requirements", ".env", "app.py", "app.py.txt"]:
             st.sidebar.error("❌ Thappu file! requirements.txt / code file upload panna koodadhu. Meeting transcript mattum upload pannu.")
             st.stop()
@@ -69,10 +72,8 @@ else:
             transcript = uploaded_file.read().decode("utf-8")
             st.sidebar.success(f"TXT uploaded: {uploaded_file.name}")
 
-            # Meeting-a illa nu check pannu
             if len(transcript) < 50:
                 st.sidebar.warning("⚠️ File romba chinna iruku. Correct meeting file-a nu check pannu.")
-            # requirements.txt maari content irundha block pannu
             elif "pypdf" in transcript.lower() and "pytesseract" in transcript.lower():
                 st.sidebar.error("❌ Idhu requirements.txt maari iruku! Meeting transcript upload pannu.")
                 st.stop()
@@ -87,7 +88,7 @@ else:
 
             try:
                 if genai is None:
-                    st.sidebar.error("Gemini not configured. .env-la GEMINI_API_KEY check pannu")
+                    st.sidebar.error("Gemini not configured. Secrets-la GEMINI_API_KEY check pannu")
                 else:
                     myfile = genai.upload_file(tmp_path)
                     model_transcribe = genai.GenerativeModel("gemini-1.5-flash")
@@ -107,7 +108,6 @@ else:
                 except Exception:
                     pass
 
-    # Clear button - Upload-a auto close pannadhu ku
     if st.sidebar.button("🗑️ Clear Upload & Start New"):
         st.session_state.uploader_key += 1
         st.session_state.drafts = None
@@ -118,25 +118,32 @@ else:
 github_repo = st.sidebar.text_input("GitHub Repo", "pradeep/point-one-zero")
 st.sidebar.info("Jira Project: SCRUM | Jira URL: pradeepachandran53.atlassian.net")
 
-# If transcription la irundhu vandha transcript irundha, adha use pannu
 if st.session_state.transcript_text and source == "Upload Transcript":
     transcript = st.session_state.transcript_text
 
-# Show transcript preview - debug ku easy
 if transcript:
     with st.expander("📄 Transcript Preview - Click to see what AI will read"):
         st.text(transcript[:2000])
 
 # ================= GENERATE =================
+def get_api_key():
+    # Streamlit Cloud Secrets first, then .env
+    try:
+        if hasattr(st, "secrets") and "GEMINI_API_KEY" in st.secrets:
+            return st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        pass
+    return os.getenv("GEMINI_API_KEY")
+
 if st.button("✨ Generate Drafts with AI", type="primary"):
     if not transcript:
         st.error("Transcript illaye! Sample select pannu / Upload pannu")
-    elif not os.getenv("GEMINI_API_KEY"):
-        st.error("GEMINI_API_KEY .env-la illaye! Check pannu")
+    elif not get_api_key():
+        st.error("GEMINI_API_KEY Secrets-la illaye! Streamlit -> Manage app -> Settings -> Secrets-la add pannu")
     else:
         try:
             with st.spinner("AI reading meeting..."):
-                st.session_state.drafts = analyze_meeting(transcript, os.getenv("GEMINI_API_KEY"))
+                st.session_state.drafts = analyze_meeting(transcript, get_api_key())
                 st.success("Drafts Ready!")
         except Exception as e:
             st.error(f"AI Error: {e}")
@@ -159,7 +166,6 @@ if st.session_state.drafts:
         c1.write(f"**{task_name}** - {item.get('owner', '')} - Due {item.get('due_date', '')}")
         c2.write(item.get('priority', ''))
 
-        # Already approved-na button kaata vendam
         if task_name in approved_tasks:
             c3.success("✅ Approved")
         elif c3.button("✅ Approve", key=f"a{i}"):
@@ -192,7 +198,6 @@ if st.session_state.drafts:
         if issues:
             found = False
             for iss in issues:
-                # Jira API format: issue['key'] and issue['fields']['summary']
                 key = iss.get('key', 'No-Key')
                 fields = iss.get('fields', {})
                 summary = fields.get('summary', 'No summary')
