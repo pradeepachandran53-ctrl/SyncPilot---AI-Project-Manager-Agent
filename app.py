@@ -84,12 +84,12 @@ st.sidebar.header("1. Meeting Source")
 st.session_state.view_role = st.sidebar.selectbox("👤 View As", ["Project Manager View", "Team View", "Sponsor View"], index=0)
 
 st.session_state.is_private = st.sidebar.checkbox(
-    "🔒 Mark this meeting as Private - AI will not read / Jira-ku pogadhu",
+    "🔒 Mark this meeting as Private - AI will not read and it will not sync to Jira",
     value=False,
     help="Private meetings are never transcribed, never sent to Jira, and never shown to Sponsor."
 )
 if st.session_state.is_private:
-    st.sidebar.warning("🔒 Private Meeting locked. AI + Jira disabled.")
+    st.sidebar.warning("🔒 Private Meeting locked. AI and Jira are disabled.")
 
 source = st.sidebar.selectbox("Choose", ["Sample Meeting 1 - Banking", "Sample Meeting 2 - Banking", "Upload Transcript", "Paste Transcript"])
 transcript = ""
@@ -111,33 +111,33 @@ else:
         "Upload Meeting File",
         type=["txt", "mp3", "wav", "m4a", "mp4", "mov", "webm"],
         key=f"uploader_{st.session_state.uploader_key}",
-        help="TXT or Zoom Video / Audio upload pannalam - 5GB per file"
+        help="Upload TXT or Zoom Video / Audio - Up to 5GB per file"
     )
     if uploaded_file is not None:
         file_name = uploaded_file.name.lower()
         if file_name in ["requirements.txt", "requirements", ".env", "app.py", "app.py.txt"]:
-            st.sidebar.error("❌ Thappu file! Meeting transcript mattum upload pannu.")
+            st.sidebar.error("❌ Invalid file. Please upload a meeting transcript only.")
             st.stop()
         if uploaded_file.name.endswith(".txt"):
             transcript = uploaded_file.read().decode("utf-8")
             st.sidebar.success(f"TXT uploaded: {uploaded_file.name}")
             if len(transcript) < 50:
-                st.sidebar.warning("⚠️ File romba chinna iruku.")
+                st.sidebar.warning("⚠️ File is too short.")
             elif "pypdf" in transcript.lower() and "pytesseract" in transcript.lower():
-                st.sidebar.error("❌ Idhu requirements.txt maari iruku! Meeting transcript upload pannu.")
+                st.sidebar.error("❌ This looks like requirements.txt. Please upload a meeting transcript.")
                 st.stop()
         else:
             if st.session_state.is_private:
                 st.sidebar.error("🔒 Private meeting - Transcription blocked.")
             else:
-                st.sidebar.info("Zoom Video / Audio detect aayiduchu... Transcribing... konjam wait pannu")
+                st.sidebar.info("Video / Audio detected. Transcribing... Please wait.")
                 with tempfile.NamedTemporaryFile(delete=False, suffix="." + uploaded_file.name.split(".")[-1]) as tmp:
                     tmp.write(uploaded_file.read())
                     tmp_path = tmp.name
                 try:
                     api_key = get_api_key()
                     if genai is None or not api_key:
-                        st.sidebar.error("Gemini not configured. Secrets-la GEMINI_API_KEY check pannu")
+                        st.sidebar.error("Gemini not configured. Please check GEMINI_API_KEY in Secrets.")
                     else:
                         client = genai.Client(api_key=api_key)
                         myfile = client.files.upload(file=tmp_path)
@@ -175,14 +175,14 @@ if transcript:
 # ================= GENERATE =================
 if st.button("✨ Generate Drafts with AI", type="primary"):
     if st.session_state.is_private:
-        st.error("🔒 Private Meeting - AI reading blocked. Untick Private to continue.")
+        st.error("🔒 Private Meeting - AI reading is blocked. Untick Private to continue.")
     elif not transcript:
-        st.error("Transcript illaye! Sample select pannu / Upload pannu")
+        st.error("No transcript found. Please select a sample or upload a file.")
     elif not get_api_key():
-        st.error("GEMINI_API_KEY Secrets-la illaye! Streamlit -> Manage app -> Settings -> Secrets-la add pannu")
+        st.error("GEMINI_API_KEY is missing in Secrets. Please go to Streamlit -> Manage app -> Settings -> Secrets to add it.")
     else:
         try:
-            with st.spinner("AI reading meeting..."):
+            with st.spinner("AI is reading the meeting..."):
                 st.session_state.drafts = analyze_meeting(transcript, get_api_key())
                 add_history("Generated Drafts", source)
                 st.success("Drafts Ready!")
@@ -193,10 +193,10 @@ if st.button("✨ Generate Drafts with AI", type="primary"):
 if st.session_state.drafts:
     d = st.session_state.drafts
 
-    # --- TEAM VIEW: Mark Done Only ---
+    # --- TEAM VIEW ---
     if st.session_state.view_role == "Team View":
         st.header("👥 Team View - My Tasks")
-        st.info("Team View - You can Mark Done in one tap. You cannot Approve to Jira. Only Project Manager can approve.")
+        st.info("Team View - You can Mark Done in one tap. You cannot Approve to Jira. Only the Project Manager can approve.")
         st.subheader("My Tasks")
         for i, item in enumerate(d.get("action_items", [])):
             task_name = item.get('task', '')
@@ -219,7 +219,7 @@ if st.session_state.drafts:
             st.write(f"• {dec}")
         st.stop()
 
-    # --- SPONSOR VIEW: Summary Only ---
+    # --- SPONSOR VIEW ---
     if st.session_state.view_role == "Sponsor View":
         st.header("👀 Sponsor View - Summary Only")
         st.info("Sponsor View - Summary only. No private details, no Jira controls.")
@@ -230,7 +230,7 @@ if st.session_state.drafts:
             st.write(f"• {dec}")
         st.stop()
 
-    # --- PROJECT MANAGER VIEW: Approve Only ---
+    # --- PROJECT MANAGER VIEW ---
     st.header("📋 Review Queue - Project Manager Approval Required")
     st.warning("⚠️ Nothing goes to Jira without your approval!")
 
@@ -304,9 +304,8 @@ if st.session_state.drafts:
     for dec in d.get("decisions", []):
         st.write(f"• {dec}")
 
-    # --- Jira Status Sync: Jira-la Done aana, App-la-yum Done ---
     st.subheader("🔄 Live Jira Issues - Two-Way Sync")
-    st.caption("Jira-la ticket Done / Closed aana, inga automatic-a Done nu maaridum. Team thirumba Mark Done panna vendam.")
+    st.caption("If a ticket is marked Done / Closed in Jira, it will automatically show as Done here. The team does not need to Mark Done again.")
     try:
         issues = get_jira_issues()
         if issues:
@@ -319,7 +318,6 @@ if st.session_state.drafts:
                 status_name = status.get('name', '') if isinstance(status, dict) else ''
                 if key != 'No-Key':
                     found = True
-                    # Sync logic
                     if status_name.lower() in ["done", "closed", "resolved", "complete"]:
                         for item in d.get("action_items", []):
                             task = item.get('task', '')
@@ -327,7 +325,7 @@ if st.session_state.drafts:
                                 if item.get('status') != "Done":
                                     item["status"] = "Done"
                                     add_history(f"Auto-Synced from Jira ({key} -> Done)", task)
-                        st.success(f"✅ {key}: {summary} - {status_name} → App-la Done aayiduchu!")
+                        st.success(f"✅ {key}: {summary} - {status_name} → Marked as Done in the app!")
                     else:
                         st.write(f"• {key}: {summary} - {status_name}")
             if not found:
@@ -351,6 +349,6 @@ if st.session_state.drafts:
 
 with st.expander("📜 Change History - Who changed what, when", expanded=False):
     if not st.session_state.change_history:
-        st.info("No changes yet. Approve / Generate pannuna inga history varum.")
+        st.info("No changes yet. History will appear here after Generate / Approve.")
     for h in reversed(st.session_state.change_history):
         st.write(f"**{h['time']}** - {h['user']} - {h['action']}: {h['item']}")
