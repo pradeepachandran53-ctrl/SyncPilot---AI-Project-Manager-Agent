@@ -15,8 +15,8 @@ def analyze_meeting(transcript, api_key):
     }}
     Transcript: {transcript}
     """
-    # Un API key-ku work aagura models mattum
-    models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
+    # Ippo work aagura models mattum - 1.5-flash remove panniten
+    models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]
     last_error = None
     for model in models:
         try:
