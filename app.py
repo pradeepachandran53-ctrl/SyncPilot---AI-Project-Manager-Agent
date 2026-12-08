@@ -192,17 +192,47 @@ if st.button("✨ Generate Drafts with AI", type="primary"):
 # ================= REVIEW QUEUE =================
 if st.session_state.drafts:
     d = st.session_state.drafts
-    st.header("📋 Review Queue - Project Manager Approval Required")
-    st.warning("⚠️ Nothing goes to Jira without your approval!")
 
+    # --- TEAM VIEW: My Tasks Only - No Approve, No Jira ---
+    if st.session_state.view_role == "Team View":
+        st.header("👥 Team View - My Tasks")
+        st.info("Team View - You can Mark Done in one tap. You cannot Approve to Jira. Only Project Manager can approve.")
+        st.subheader("My Tasks")
+        for i, item in enumerate(d.get("action_items", [])):
+            task_name = item.get('task', '')
+            owner = item.get('owner') or "Missing"
+            due = item.get('due_date') or "Missing"
+            status = item.get('status', 'Open')
+            st.write(f"**{task_name}** - Owner: {owner} | Due: {due} | Status: {status}")
+            st.caption(f"📄 Evidence: \"{item.get('evidence') or 'Transcript line not found'}\"")
+            if status != "Done":
+                if st.button(f"✅ Mark Done: {task_name}", key=f"team_done_{i}"):
+                    item["status"] = "Done"
+                    add_history("Marked Done by Team", task_name)
+                    st.success(f"Done! {task_name}")
+                    st.rerun()
+            else:
+                st.success("✅ Done")
+            st.divider()
+        st.subheader("Decisions")
+        for dec in d.get("decisions", []):
+            st.write(f"• {dec}")
+        st.stop()
+
+    # --- SPONSOR VIEW: Summary Only ---
     if st.session_state.view_role == "Sponsor View":
-        st.info("👀 Sponsor View - Summary only. No private details, no Jira controls.")
+        st.header("👀 Sponsor View - Summary Only")
+        st.info("Sponsor View - Summary only. No private details, no Jira controls.")
         st.subheader("Minutes")
         st.write(d.get("minutes", ""))
         st.subheader("Decisions")
         for dec in d.get("decisions", []):
             st.write(f"• {dec}")
         st.stop()
+
+    # --- PROJECT MANAGER VIEW: Full Control ---
+    st.header("📋 Review Queue - Project Manager Approval Required")
+    st.warning("⚠️ Nothing goes to Jira without your approval!")
 
     st.subheader("⏰ Deadline Alerts")
     from datetime import date
