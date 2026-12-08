@@ -156,14 +156,18 @@ if st.session_state.drafts:
         elif c3.button("✅ Approve", key=f"a{i}"):
             try:
                 result = create_jira_issue(task_name)
-                st.session_state.approved.append(item)
-                st.success(f"Synced to Jira: {task_name}")
-                st.rerun()
-            except Exception as e:
-                st.error(f"Jira Sync failed: {e}")
-                st.info("Demo mode: Approved locally")
-                st.session_state.approved.append(item)
-                st.rerun()
+                if isinstance(result, dict) and result.get("duplicate"):
+                    st.warning(f"⚠️ Duplicate blocked! Already in Jira as {result.get('key')}: {task_name}")
+                    st.session_state.approved.append(item)
+                    st.rerun()
+                    st.session_state.approved.append(item)
+                    st.success(f"Synced to Jira: {task_name}")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Jira Sync failed: {e}")
+                    st.info("Demo mode: Approved locally")
+                    st.session_state.approved.append(item)
+                    st.rerun()
 
     st.subheader("Risks / Issues")
     for r in d.get("risks", []):
