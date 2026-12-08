@@ -15,6 +15,47 @@ except Exception:
     genai = None
 
 st.set_page_config(page_title="SyncPilot - AI Project Manager Agent", layout="wide")
+
+# Upload button perusa aakanum - CSS
+st.markdown("""
+<style>
+/* Upload box perusa */
+[data-testid="stFileUploader"] {
+    width: 100% !important;
+    max-width: 600px !important;
+}
+[data-testid="stFileUploader"] section {
+    padding: 30px 20px !important;
+    min-height: 150px !important;
+    border-radius: 15px !important;
+    border: 2px dashed #4A90D9 !important;
+}
+/* Upload button perusa */
+[data-testid="stFileUploader"] button {
+    font-size: 20px !important;
+    padding: 12px 30px !important;
+    height: 55px !important;
+    width: 200px !important;
+    border-radius: 10px !important;
+    background-color: #4A90D9 !important;
+    color: white !important;
+}
+[data-testid="stFileUploader"] small {
+    font-size: 16px !important;
+}
+/* Sidebar upload-um perusa */
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] section {
+    padding: 25px 15px !important;
+    min-height: 130px !important;
+}
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] button {
+    width: 100% !important;
+    height: 50px !important;
+    font-size: 18px !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 st.title("🤖 SyncPilot - AI Project Manager Agent")
 st.caption("Meeting → AI Drafts → PM Approval → Jira Sync | Banking Domain")
 
